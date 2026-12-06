@@ -1,5 +1,7 @@
 import { app, BrowserWindow, ipcMain } from "electron";
 import { join } from "node:path";
+import { openFontDatabase } from "./db/database";
+import { registerScannerIpc } from "./ipc";
 
 function createWindow(): void {
   const window = new BrowserWindow({
@@ -25,7 +27,13 @@ function createWindow(): void {
   }
 }
 
+let database: ReturnType<typeof openFontDatabase> | undefined;
+
 app.whenReady().then(() => {
+  database = openFontDatabase(
+    join(app.getPath("userData"), "font-vault.sqlite"),
+  );
+  registerScannerIpc(database);
   ipcMain.handle("app:ping", () => "pong");
   createWindow();
 
@@ -35,6 +43,8 @@ app.whenReady().then(() => {
     }
   });
 });
+
+app.on("before-quit", () => database?.close());
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {

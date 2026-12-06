@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain } from "electron";
 import { join } from "node:path";
 import { openFontDatabase } from "./db/database";
 import { registerScannerIpc } from "./ipc";
@@ -29,20 +29,27 @@ function createWindow(): void {
 
 let database: ReturnType<typeof openFontDatabase> | undefined;
 
-app.whenReady().then(() => {
-  database = openFontDatabase(
-    join(app.getPath("userData"), "font-vault.sqlite"),
-  );
-  registerScannerIpc(database);
-  ipcMain.handle("app:ping", () => "pong");
-  createWindow();
+app
+  .whenReady()
+  .then(() => {
+    database = openFontDatabase(
+      join(app.getPath("userData"), "font-vault.sqlite"),
+    );
+    registerScannerIpc(database);
+    ipcMain.handle("app:ping", () => "pong");
+    createWindow();
 
-  app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) {
-      createWindow();
-    }
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) {
+        createWindow();
+      }
+    });
+  })
+  .catch((error: unknown) => {
+    const message = error instanceof Error ? error.stack ?? error.message : String(error);
+    dialog.showErrorBox("Font Vault failed to start", message);
+    app.quit();
   });
-});
 
 app.on("before-quit", () => database?.close());
 

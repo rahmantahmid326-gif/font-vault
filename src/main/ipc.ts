@@ -1,6 +1,7 @@
 import { dialog, ipcMain } from "electron";
 import type { FontDatabase } from "./db/database";
 import { parseFilesInWorkers } from "./scanner/parse-with-workers";
+import { createProgressThrottler } from "./scanner/progress-throttle";
 import { scanRoot } from "./scanner/scan-service";
 
 let scanInProgress = false;
@@ -12,6 +13,7 @@ export function registerScannerIpc(database: FontDatabase): void {
     }
 
     scanInProgress = true;
+    let cancelProgress: (() => void) | undefined;
     try {
       const selection = await dialog.showOpenDialog({
         title: "Choose a font folder",
@@ -21,17 +23,20 @@ export function registerScannerIpc(database: FontDatabase): void {
         return null;
       }
 
+      const throttler = createProgressThrottler((progress) => {
+        if (!event.sender.isDestroyed()) {
+          event.sender.send("fonts:scan-progress", progress);
+        }
+      });
+      cancelProgress = throttler.cancel;
       return await scanRoot(
         database,
         selection.filePaths[0],
-        (progress) => {
-          if (!event.sender.isDestroyed()) {
-            event.sender.send("fonts:scan-progress", progress);
-          }
-        },
+        throttler.report,
         parseFilesInWorkers,
       );
     } finally {
+      cancelProgress?.();
       scanInProgress = false;
     }
   });

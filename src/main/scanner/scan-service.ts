@@ -11,9 +11,12 @@ import {
   getKnownFiles,
   getOrCreateRoot,
   removeMissingFiles,
-  replaceFileFonts,
+  replaceFilesFonts,
+  type ParsedFileBatch,
 } from "../db/font-repository";
 import { findFontFiles } from "./file-discovery";
+
+const DATABASE_BATCH_SIZE = 200;
 
 export async function scanRoot(
   database: FontDatabase,
@@ -33,11 +36,13 @@ export async function scanRoot(
     processedFiles: 0,
     indexedFiles: 0,
     skippedFiles: 0,
+    skippedWithErrorCount: 0,
     brokenFiles: 0,
     currentPath: null,
   });
 
-  const files = await findFontFiles(normalizedRootPath);
+  const discovery = await findFontFiles(normalizedRootPath);
+  const files = discovery.files;
   const rootId = getOrCreateRoot(database, normalizedRootPath);
   const knownFiles = getKnownFiles(database, rootId);
   const currentPaths = new Set(files.map((file) => file.path));
@@ -50,29 +55,43 @@ export async function scanRoot(
     return known?.size !== file.size || known.mtime !== file.mtime;
   });
 
-  removeMissingFiles(database, rootId, currentPaths);
+  removeMissingFiles(
+    database,
+    rootId,
+    currentPaths,
+    discovery.skippedWithError.map(({ path }) => path),
+  );
 
   let indexedFiles = 0;
   let brokenFiles = 0;
   let processedFiles = unchangedFiles.length;
   const skippedFiles = unchangedFiles.length;
+  const parsedBatch: ParsedFileBatch[] = [];
 
-  const report = (currentPath: string | null): void => {
+  const report = (
+    currentPath: string | null,
+    phase: "parsing" | "complete" = "parsing",
+  ): void => {
     reportProgress({
       rootPath: normalizedRootPath,
-      phase: "parsing",
+      phase,
       totalFiles: files.length,
       processedFiles,
       indexedFiles,
       skippedFiles,
+      skippedWithErrorCount: discovery.skippedWithError.length,
       brokenFiles,
       currentPath,
     });
   };
 
+  const flushParsedBatch = (): void => {
+    replaceFilesFonts(database, rootId, parsedBatch.splice(0));
+  };
+
   report(filesToParse[0]?.path ?? null);
   await parseFiles(filesToParse, (file, faces) => {
-    replaceFileFonts(database, rootId, file, faces);
+    parsedBatch.push({ file, faces });
     const isBroken = faces.some((face) => face.status === "broken");
     if (isBroken) {
       brokenFiles += 1;
@@ -81,7 +100,11 @@ export async function scanRoot(
     }
     processedFiles += 1;
     report(file.path);
+    if (parsedBatch.length >= DATABASE_BATCH_SIZE) {
+      flushParsedBatch();
+    }
   });
+  flushParsedBatch();
 
   finishRootScan(database, rootId);
   const elapsedMs = performance.now() - startedAt;
@@ -90,9 +113,10 @@ export async function scanRoot(
     totalFiles: files.length,
     indexedFiles,
     skippedFiles,
+    skippedWithError: discovery.skippedWithError,
     brokenFiles,
     elapsedMs,
   };
-  report(null);
+  report(null, "complete");
   return result;
 }

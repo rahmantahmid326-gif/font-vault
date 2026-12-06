@@ -48,7 +48,7 @@ export default function App() {
                 ? "Finding font files..."
                 : `${progress.processedFiles} of ${progress.totalFiles} files processed`}
             </p>
-            {progress.phase === "parsing" && (
+            {progress.phase !== "discovering" && (
               <progress
                 className="mt-3 h-2 w-full accent-indigo-400"
                 max={Math.max(progress.totalFiles, 1)}
@@ -60,14 +60,32 @@ export default function App() {
                 {progress.currentPath}
               </p>
             )}
+            {progress.skippedWithErrorCount > 0 && (
+              <p className="mt-2 text-sm text-amber-300">
+                Skipped {progress.skippedWithErrorCount} paths due to errors.
+              </p>
+            )}
           </div>
         )}
 
         {result && (
           <p aria-live="polite" className="mt-6 text-sm text-slate-300">
             Indexed {result.indexedFiles} files; skipped {result.skippedFiles}
-            unchanged; found {result.brokenFiles} broken.
+            unchanged; found {result.brokenFiles} broken; skipped{" "}
+            {result.skippedWithError.length} paths with errors.
           </p>
+        )}
+        {result && result.skippedWithError.length > 0 && (
+          <details className="mt-3 text-sm text-amber-300">
+            <summary className="cursor-pointer">Show skipped paths</summary>
+            <ul className="mt-2 space-y-1">
+              {result.skippedWithError.map(({ path, error }) => (
+                <li className="break-all" key={`${path}:${error}`}>
+                  {path}: {error}
+                </li>
+              ))}
+            </ul>
+          </details>
         )}
         {error && (
           <p aria-live="assertive" className="mt-6 text-sm text-red-300">

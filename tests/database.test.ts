@@ -77,7 +77,27 @@ describe("font repository", () => {
         axes_json: "{}",
       });
 
-      removeMissingFiles(database, rootId, new Set());
+      const inaccessibleFilePath = `${rootPath}/restricted/previously-indexed.ttf`;
+      replaceFileFonts(
+        database,
+        rootId,
+        {
+          path: inaccessibleFilePath,
+          ext: ".ttf",
+          size: 1024,
+          mtime: 1234,
+        },
+        [parsedFace],
+      );
+
+      removeMissingFiles(database, rootId, new Set(), [
+        `${rootPath}/restricted`,
+      ]);
+      expect(getKnownFiles(database, rootId).has(inaccessibleFilePath)).toBe(
+        true,
+      );
+
+      removeMissingFiles(database, rootId, new Set(), []);
       expect(getKnownFiles(database, rootId).size).toBe(0);
     } finally {
       database.close();

@@ -46,13 +46,24 @@ export interface ParsedFontFace {
 
 export interface ScanProgress {
   rootPath: string;
-  phase: "discovering" | "parsing";
+  phase: "discovering" | "parsing" | "complete";
   totalFiles: number;
   processedFiles: number;
   indexedFiles: number;
   skippedFiles: number;
+  skippedWithErrorCount: number;
   brokenFiles: number;
   currentPath: string | null;
+}
+
+export interface SkippedPathError {
+  path: string;
+  error: string;
+}
+
+export interface FontDiscoveryResult {
+  files: FontFile[];
+  skippedWithError: SkippedPathError[];
 }
 
 export interface ScanResult {
@@ -60,6 +71,7 @@ export interface ScanResult {
   totalFiles: number;
   indexedFiles: number;
   skippedFiles: number;
+  skippedWithError: SkippedPathError[];
   brokenFiles: number;
   elapsedMs: number;
 }

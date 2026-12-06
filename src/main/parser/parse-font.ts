@@ -1,6 +1,7 @@
 import { openSync } from "fontkit";
 import type { Font, FontCollection } from "fontkit";
 import type { FontAxis, ParsedFontFace } from "../../shared/types";
+import { createBrokenFontFace } from "./broken-face";
 
 const ASSIGNED_CHARACTER = /\p{Assigned}/u;
 const MIN_LANGUAGE_COVERAGE = 90;
@@ -120,47 +121,18 @@ function parseFace(font: Font, faceIndex: number): ParsedFontFace {
   };
 }
 
-function brokenFace(error: unknown): ParsedFontFace {
-  return {
-    faceIndex: 0,
-    postscriptName: null,
-    family: null,
-    style: null,
-    typoFamily: null,
-    typoStyle: null,
-    fullName: null,
-    weight: null,
-    width: null,
-    italic: null,
-    isVariable: false,
-    axes: {},
-    glyphCount: null,
-    designer: null,
-    foundry: null,
-    licenseText: null,
-    licenseUrl: null,
-    embedFlag: null,
-    hasLatin: false,
-    hasBangla: false,
-    hasArabic: false,
-    latinCoverage: 0,
-    banglaCoverage: 0,
-    arabicCoverage: 0,
-    status: "broken",
-    parseError: error instanceof Error ? error.message : String(error),
-  };
-}
-
 export function parseFontFile(path: string): ParsedFontFace[] {
   try {
     const result = openSync(path);
     const fonts = isFontCollection(result) ? result.fonts : [result];
     if (fonts.length === 0) {
-      return [brokenFace(new Error("Font collection contains no faces"))];
+      return [
+        createBrokenFontFace(new Error("Font collection contains no faces")),
+      ];
     }
     return fonts.map((font, faceIndex) => parseFace(font, faceIndex));
   } catch (error) {
-    return [brokenFace(error)];
+    return [createBrokenFontFace(error)];
   }
 }
 

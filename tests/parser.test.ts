@@ -5,7 +5,12 @@ import {
   calculateFontCoverage,
   parseFontFile,
 } from "../src/main/parser/parse-font";
-import { createTemporaryFontRoot, ttfFixturePath } from "./font-fixtures";
+import {
+  arabicFixturePath,
+  banglaFixturePath,
+  createTemporaryFontRoot,
+  ttfFixturePath,
+} from "./font-fixtures";
 
 let temporaryRoot: string | undefined;
 
@@ -17,10 +22,7 @@ afterEach(async () => {
 });
 
 describe("parseFontFile", () => {
-  it.skipIf(!ttfFixturePath)("extracts metadata from a valid font", () => {
-    if (!ttfFixturePath) {
-      throw new Error("A local TTF font fixture is required for this test");
-    }
+  it("extracts metadata from a valid font", () => {
     const faces = parseFontFile(ttfFixturePath);
 
     expect(faces).toHaveLength(1);
@@ -31,6 +33,20 @@ describe("parseFontFile", () => {
     });
     expect(faces[0].glyphCount).toBeGreaterThan(0);
     expect(faces[0].parseError).toBeNull();
+  });
+
+  it("detects Bangla and Arabic coverage in the real fixture fonts", () => {
+    const banglaFaces = parseFontFile(banglaFixturePath);
+    const arabicFaces = parseFontFile(arabicFixturePath);
+
+    expect(banglaFaces[0]).toMatchObject({
+      hasBangla: true,
+    });
+    expect(banglaFaces[0].banglaCoverage).toBeGreaterThanOrEqual(90);
+    expect(arabicFaces[0]).toMatchObject({
+      hasArabic: true,
+    });
+    expect(arabicFaces[0].arabicCoverage).toBeGreaterThanOrEqual(90);
   });
 
   it("returns a broken record for corrupt font data without throwing", async () => {

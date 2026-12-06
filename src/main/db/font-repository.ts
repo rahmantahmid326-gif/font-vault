@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isAbsolute, relative, sep } from "node:path";
 import type {
   FontExtension,
   FontFile,
@@ -50,6 +51,13 @@ interface FontInsert {
   status: FontStatus;
   parseError: string | null;
 }
+
+export interface ParsedFileBatch {
+  file: FontFile;
+  faces: ParsedFontFace[];
+}
+
+const DATABASE_BATCH_SIZE = 200;
 
 const insertFontSql = `
   INSERT INTO fonts (
@@ -140,29 +148,57 @@ function toFontInsert(
   };
 }
 
-export function replaceFileFonts(
+export function replaceFilesFonts(
   database: FontDatabase,
   rootId: string,
-  file: FontFile,
-  faces: ParsedFontFace[],
+  parsedFiles: ParsedFileBatch[],
 ): void {
   const removeExisting = database.prepare<[string, string]>(
     "DELETE FROM fonts WHERE root_id = ? AND path = ?",
   );
   const insertFont = database.prepare<[FontInsert], void>(insertFontSql);
 
-  database.transaction(() => {
-    removeExisting.run(rootId, file.path);
-    for (const face of faces) {
-      insertFont.run(toFontInsert(rootId, file, face));
-    }
-  })();
+  for (
+    let offset = 0;
+    offset < parsedFiles.length;
+    offset += DATABASE_BATCH_SIZE
+  ) {
+    const batch = parsedFiles.slice(offset, offset + DATABASE_BATCH_SIZE);
+    database.transaction(() => {
+      for (const { file, faces } of batch) {
+        removeExisting.run(rootId, file.path);
+        for (const face of faces) {
+          insertFont.run(toFontInsert(rootId, file, face));
+        }
+      }
+    })();
+  }
+}
+
+export function replaceFileFonts(
+  database: FontDatabase,
+  rootId: string,
+  file: FontFile,
+  faces: ParsedFontFace[],
+): void {
+  replaceFilesFonts(database, rootId, [{ file, faces }]);
+}
+
+function isWithinSkippedPath(path: string, skippedPath: string): boolean {
+  const pathFromSkippedRoot = relative(skippedPath, path);
+  return (
+    pathFromSkippedRoot === "" ||
+    (pathFromSkippedRoot !== ".." &&
+      !pathFromSkippedRoot.startsWith(`..${sep}`) &&
+      !isAbsolute(pathFromSkippedRoot))
+  );
 }
 
 export function removeMissingFiles(
   database: FontDatabase,
   rootId: string,
   currentPaths: Set<string>,
+  skippedPaths: string[],
 ): void {
   const existingPaths = database
     .prepare<[string], { path: string }>(
@@ -172,14 +208,28 @@ export function removeMissingFiles(
   const removePath = database.prepare<[string, string]>(
     "DELETE FROM fonts WHERE root_id = ? AND path = ?",
   );
+  const missingPaths = existingPaths
+    .map(({ path }) => path)
+    .filter(
+      (path) =>
+        !currentPaths.has(path) &&
+        !skippedPaths.some((skippedPath) =>
+          isWithinSkippedPath(path, skippedPath),
+        ),
+    );
 
-  database.transaction(() => {
-    for (const { path } of existingPaths) {
-      if (!currentPaths.has(path)) {
+  for (
+    let offset = 0;
+    offset < missingPaths.length;
+    offset += DATABASE_BATCH_SIZE
+  ) {
+    const batch = missingPaths.slice(offset, offset + DATABASE_BATCH_SIZE);
+    database.transaction(() => {
+      for (const path of batch) {
         removePath.run(rootId, path);
       }
-    }
-  })();
+    })();
+  }
 }
 
 export function finishRootScan(database: FontDatabase, rootId: string): void {

@@ -8,6 +8,7 @@ export function openFontDatabase(path: string): FontDatabase {
 
   if (path !== ":memory:") {
     database.pragma("journal_mode = WAL");
+    database.pragma("synchronous = NORMAL");
   }
 
   database.exec(`
